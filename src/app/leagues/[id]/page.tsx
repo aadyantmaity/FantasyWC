@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getLeague } from "@/app/actions/leagues";
-import { getLeagueMembers } from "@/lib/db/queries/leagues";
+import { fetchLeagueHub } from "@/app/actions/leagues";
+import { CommissionerPanel } from "@/components/league-commissioner-panel";
 import { GAMEWEEKS, SQUAD_LIMITS } from "@/lib/types";
 
 export default async function LeagueDetailPage({
@@ -10,11 +10,11 @@ export default async function LeagueDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const league = await getLeague(id);
+  const hub = await fetchLeagueHub(id);
 
-  if (!league) notFound();
+  if (!hub) notFound();
 
-  const members = await getLeagueMembers(id);
+  const { league, members, isCommissioner } = hub;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -26,6 +26,18 @@ export default async function LeagueDetailPage({
         <p className="text-zinc-400">
           {league.memberCount} managers · Invite code:{" "}
           <span className="font-mono text-wc-gold">{league.inviteCode}</span>
+          {" · "}
+          <span
+            className={
+              league.draftStatus === "complete"
+                ? "text-emerald-400"
+                : league.draftStatus === "live"
+                  ? "text-amber-400"
+                  : "text-zinc-500"
+            }
+          >
+            Draft {league.draftStatus}
+          </span>
         </p>
       </div>
 
@@ -35,10 +47,10 @@ export default async function LeagueDetailPage({
           <div className="grid gap-3 sm:grid-cols-2">
             <Link
               href={`/leagues/${id}/draft`}
-              className="rounded-xl border border-white/10 p-4 transition hover:border-wc-green/40 hover:bg-white/5"
+              className="rounded-xl border border-[#c41230]/40 bg-[#c41230]/5 p-4 transition hover:border-[#c41230] hover:bg-[#c41230]/10"
             >
               <p className="font-semibold">Draft Room</p>
-              <p className="text-sm text-zinc-400">Snake draft — players & team units</p>
+              <p className="text-sm text-zinc-400">Live snake draft · 90s pick timer</p>
             </Link>
             <Link
               href={`/leagues/${id}/lineup`}
@@ -68,10 +80,16 @@ export default async function LeagueDetailPage({
             {members.map((m) => (
               <li key={m.id}>
                 {m.teamName}
-                {m.draftSlot ? ` · slot ${m.draftSlot}` : ""}
+                {m.draftSlot ? ` · draft slot ${m.draftSlot}` : ""}
               </li>
             ))}
           </ul>
+
+          <CommissionerPanel
+            leagueId={id}
+            draftStatus={league.draftStatus}
+            isCommissioner={isCommissioner}
+          />
         </div>
 
         <div className="glass rounded-2xl p-6">

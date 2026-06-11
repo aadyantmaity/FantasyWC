@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS leagues (
   playoff_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   draft_status TEXT NOT NULL DEFAULT 'pending' CHECK (draft_status IN ('pending', 'live', 'complete')),
   draft_at TIMESTAMPTZ,
+  draft_started_at TIMESTAMPTZ,
+  pick_timer_seconds INT NOT NULL DEFAULT 90,
+  pick_deadline_at TIMESTAMPTZ,
   start_gameweek INT NOT NULL DEFAULT 1 CHECK (start_gameweek IN (1, 2)),
   commissioner_id UUID REFERENCES users(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

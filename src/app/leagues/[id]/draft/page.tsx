@@ -12,10 +12,15 @@ export default async function DraftPage({
   return (
     <DraftRoom
       leagueId={id}
+      leagueName={data.leagueName}
       initialPicks={data.picks}
       initialAvailable={data.available}
-      onClock={data.onClock}
+      initialClock={data.clock}
+      members={data.members}
+      rosters={data.rosters}
       myMemberId={data.myMemberId}
+      isCommissioner={data.isCommissioner}
+      draftStatus={data.draftStatus}
     />
   );
 }

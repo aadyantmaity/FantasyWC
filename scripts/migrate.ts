@@ -25,6 +25,12 @@ async function main() {
     WHERE username IS NULL OR username = '';
     UPDATE users SET display_name = username WHERE display_name IS NULL OR display_name = '';
     CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_idx ON users (lower(username));
+    ALTER TABLE leagues ADD COLUMN IF NOT EXISTS draft_started_at TIMESTAMPTZ;
+    ALTER TABLE leagues ADD COLUMN IF NOT EXISTS pick_deadline_at TIMESTAMPTZ;
+    DO $$ BEGIN
+      ALTER TABLE leagues ADD COLUMN pick_timer_seconds INT NOT NULL DEFAULT 90;
+    EXCEPTION WHEN duplicate_column THEN NULL;
+    END $$;
   `);
 
   const schemaPath = resolve(__dirname, "../supabase/schema.sql");

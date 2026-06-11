@@ -7,6 +7,7 @@ export interface LeagueRow {
   draftStatus: "pending" | "live" | "complete";
   startGameweek: number;
   memberCount: number;
+  commissionerId: string | null;
 }
 
 export interface LeagueMemberRow {
@@ -32,6 +33,7 @@ export async function getLeaguesForUser(userId: string): Promise<LeagueRow[]> {
       draft_status: "pending" | "live" | "complete";
       start_gameweek: number;
       member_count: string;
+      commissioner_id: string | null;
     }[]
   >`
     SELECT
@@ -40,6 +42,7 @@ export async function getLeaguesForUser(userId: string): Promise<LeagueRow[]> {
       l.invite_code,
       l.draft_status,
       l.start_gameweek,
+      l.commissioner_id,
       COUNT(lm.id)::text AS member_count
     FROM leagues l
     INNER JOIN league_members lm ON lm.league_id = l.id
@@ -55,6 +58,7 @@ export async function getLeaguesForUser(userId: string): Promise<LeagueRow[]> {
     draftStatus: row.draft_status,
     startGameweek: row.start_gameweek,
     memberCount: Number(row.member_count),
+    commissionerId: row.commissioner_id,
   }));
 }
 
@@ -68,6 +72,7 @@ export async function getLeagueById(leagueId: string): Promise<LeagueRow | null>
       draft_status: "pending" | "live" | "complete";
       start_gameweek: number;
       member_count: string;
+      commissioner_id: string | null;
     }[]
   >`
     SELECT
@@ -76,6 +81,7 @@ export async function getLeagueById(leagueId: string): Promise<LeagueRow | null>
       l.invite_code,
       l.draft_status,
       l.start_gameweek,
+      l.commissioner_id,
       COUNT(lm.id)::text AS member_count
     FROM leagues l
     LEFT JOIN league_members lm ON lm.league_id = l.id
@@ -94,6 +100,7 @@ export async function getLeagueById(leagueId: string): Promise<LeagueRow | null>
     draftStatus: row.draft_status,
     startGameweek: row.start_gameweek,
     memberCount: Number(row.member_count),
+    commissionerId: row.commissioner_id,
   };
 }
 
@@ -140,6 +147,7 @@ export async function createLeagueRecord(
     draftStatus: league.draft_status,
     startGameweek: league.start_gameweek,
     memberCount: 1,
+    commissionerId: userId,
   };
 }
 

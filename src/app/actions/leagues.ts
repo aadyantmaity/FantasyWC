@@ -15,8 +15,16 @@ import {
   getDraftPicks,
   getAvailableAssets,
   makeDraftPick,
-  getOnClockMember,
+  getDraftClockState,
 } from "@/lib/db/queries/draft";
+import {
+  startDraft,
+  restartDraft,
+  resetLeague,
+  getAllTeamRosters,
+  autopickIfExpired,
+  isLeagueCommissioner,
+} from "@/lib/db/queries/draft-admin";
 import { getRoster, saveLineup, getLineup } from "@/lib/db/queries/roster";
 import { generateH2HSchedule, leagueGameweeks } from "@/lib/schedule/h2h";
 import { getDb } from "@/lib/db/client";
@@ -75,17 +83,33 @@ export async function joinLeague(formData: FormData) {
 }
 
 export async function fetchDraftRoom(leagueId: string) {
-  const [picks, available, onClock, members] = await Promise.all([
+  await autopickIfExpired(leagueId);
+
+  const [picks, available, clock, members, rosters] = await Promise.all([
     getDraftPicks(leagueId),
     getAvailableAssets(leagueId),
-    getOnClockMember(leagueId),
+    getDraftClockState(leagueId),
     getLeagueMembers(leagueId),
+    getAllTeamRosters(leagueId),
   ]);
 
   const user = await getSessionUser();
   const myMember = user ? await getMemberForUser(leagueId, user.id) : null;
+  const league = await getLeagueById(leagueId);
+  const isCommissioner =
+    user && league?.commissionerId ? user.id === league.commissionerId : false;
 
-  return { picks, available, onClock, members, myMemberId: myMember?.id ?? null };
+  return {
+    picks,
+    available,
+    clock,
+    members,
+    rosters,
+    myMemberId: myMember?.id ?? null,
+    isCommissioner,
+    draftStatus: league?.draftStatus ?? "pending",
+    leagueName: league?.name ?? "League",
+  };
 }
 
 export async function submitDraftPick(
@@ -99,6 +123,14 @@ export async function submitDraftPick(
   const member = await getMemberForUser(leagueId, user.id);
   if (!member) return { error: "You are not in this league" };
 
+  const league = await getLeagueById(leagueId);
+  if (league?.draftStatus === "pending") {
+    return { error: "Draft has not started yet" };
+  }
+  if (league?.draftStatus === "complete") {
+    return { error: "Draft is complete" };
+  }
+
   try {
     const pick = await makeDraftPick(leagueId, member.id, assetId, kind);
     revalidatePath(`/leagues/${leagueId}/draft`);
@@ -106,6 +138,64 @@ export async function submitDraftPick(
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Pick failed" };
   }
+}
+
+export async function startLeagueDraft(leagueId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: "Sign in with your username" };
+  if (!(await isLeagueCommissioner(leagueId, user.id))) {
+    return { error: "Only the league commissioner can start the draft" };
+  }
+  try {
+    await startDraft(leagueId);
+    revalidatePath(`/leagues/${leagueId}/draft`);
+    revalidatePath(`/leagues/${leagueId}`);
+    return { success: true };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Failed to start draft" };
+  }
+}
+
+export async function restartLeagueDraft(leagueId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: "Sign in with your username" };
+  if (!(await isLeagueCommissioner(leagueId, user.id))) {
+    return { error: "Only the league commissioner can restart the draft" };
+  }
+  try {
+    await restartDraft(leagueId);
+    revalidatePath(`/leagues/${leagueId}/draft`);
+    revalidatePath(`/leagues/${leagueId}`);
+    return { success: true };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Failed to restart draft" };
+  }
+}
+
+export async function resetLeagueAction(leagueId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: "Sign in with your username" };
+  if (!(await isLeagueCommissioner(leagueId, user.id))) {
+    return { error: "Only the league commissioner can reset the league" };
+  }
+  try {
+    await resetLeague(leagueId);
+    revalidatePath(`/leagues/${leagueId}`);
+    revalidatePath(`/leagues/${leagueId}/draft`);
+    revalidatePath(`/leagues/${leagueId}/standings`);
+    return { success: true };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Failed to reset league" };
+  }
+}
+
+export async function fetchLeagueHub(leagueId: string) {
+  const league = await getLeagueById(leagueId);
+  if (!league) return null;
+  const user = await getSessionUser();
+  const members = await getLeagueMembers(leagueId);
+  const isCommissioner = user?.id === league.commissionerId;
+  return { league, members, isCommissioner, userId: user?.id ?? null };
 }
 
 export async function fetchRoster(leagueId: string, gameweek = 1) {
