@@ -25,6 +25,7 @@ import {
   getAllTeamRosters,
   isLeagueCommissioner,
   skipCurrentPick,
+  processAbsentPickers,
 } from "@/lib/db/queries/draft-admin";
 import {
   upsertDraftPresence,
@@ -97,6 +98,8 @@ export async function fetchDraftRoom(leagueId: string) {
     await upsertDraftPresence(leagueId, myMember.id);
   }
 
+  await processAbsentPickers(leagueId);
+
   const [picks, available, clock, members, rosters, presence, readiness] =
     await Promise.all([
       getDraftPicks(leagueId),
@@ -136,6 +139,7 @@ export async function heartbeatDraftPresence(leagueId: string) {
   if (!member) return { error: "You are not in this league" };
 
   await upsertDraftPresence(leagueId, member.id);
+  await processAbsentPickers(leagueId);
   const [presence, readiness] = await Promise.all([
     getDraftPresence(leagueId),
     getDraftReadiness(leagueId),
@@ -230,6 +234,7 @@ export async function startLeagueDraft(leagueId: string) {
   }
   try {
     await startDraft(leagueId);
+    await processAbsentPickers(leagueId);
     revalidatePath(`/leagues/${leagueId}/draft`);
     revalidatePath(`/leagues/${leagueId}`);
     return { success: true };

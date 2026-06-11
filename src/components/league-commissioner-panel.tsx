@@ -45,8 +45,8 @@ export function CommissionerPanel({
       <h3 className="mb-2 text-sm font-semibold text-amber-300">Commissioner Controls</h3>
       {draftStatus === "pending" && memberCount < minMembers && (
         <p className="mb-2 text-xs text-zinc-500">
-          Draft opens at {minMembers} managers ({memberCount}/{minMembers}). Start the draft from
-          the draft room once everyone is present.
+          Draft opens at {minMembers} managers ({memberCount}/{minMembers}). Absent managers are
+          autopicked from the draft room.
         </p>
       )}
       <div className="flex flex-wrap gap-2">

@@ -77,8 +77,7 @@ export async function getDraftReadiness(leagueId: string) {
     memberCount,
     minMembersMet: memberCount >= MIN_LEAGUE_MEMBERS,
     canEnterDraftRoom: memberCount >= MIN_LEAGUE_MEMBERS,
-    canStartDraft:
-      memberCount >= MIN_LEAGUE_MEMBERS && presence.allPresent,
+    canStartDraft: memberCount >= MIN_LEAGUE_MEMBERS,
     ...presence,
   };
 }

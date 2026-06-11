@@ -4,7 +4,7 @@ import {
   getAvailableAssets,
   getDraftClockState,
 } from "@/lib/db/queries/draft";
-import { getAllTeamRosters } from "@/lib/db/queries/draft-admin";
+import { getAllTeamRosters, processAbsentPickers } from "@/lib/db/queries/draft-admin";
 import { getLeagueMembers } from "@/lib/db/queries/leagues";
 import { getDraftPresence, getDraftReadiness } from "@/lib/db/queries/draft-presence";
 
@@ -15,6 +15,8 @@ export async function GET(
   const { id } = await params;
 
   try {
+    await processAbsentPickers(id);
+
     const [picks, available, clock, members, rosters, presence, readiness] =
       await Promise.all([
         getDraftPicks(id),

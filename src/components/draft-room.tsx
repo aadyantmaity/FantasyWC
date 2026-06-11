@@ -343,8 +343,8 @@ export function DraftRoom({
             <p className="mb-2 text-center text-lg font-semibold">Draft has not started</p>
             <p className="mb-4 text-center text-sm text-zinc-400">
               {isCommissioner
-                ? "All managers must be in the draft room before you can start."
-                : "Waiting for all managers to join the room and for the commissioner to start…"}
+                ? "Start when ready — managers not in the room will be autopicked on their turn."
+                : "Waiting for the commissioner to start the draft…"}
             </p>
 
             <div className="mb-4 rounded-lg border border-white/10 bg-black/20 p-4">
@@ -374,7 +374,7 @@ export function DraftRoom({
               </ul>
               {readiness.missing.length > 0 && (
                 <p className="mt-2 text-xs text-amber-400/80">
-                  Waiting for: {readiness.missing.join(", ")}
+                  Will autopick for: {readiness.missing.join(", ")}
                 </p>
               )}
             </div>
@@ -391,9 +391,7 @@ export function DraftRoom({
                 </button>
                 {!canStartDraft && (
                   <p className="mt-2 text-xs text-zinc-500">
-                    {!readiness.minMembersMet
-                      ? `Need ${readiness.minMembers} managers (${readiness.memberCount} joined).`
-                      : "All managers must open the draft room first."}
+                    Need {readiness.minMembers} managers ({readiness.memberCount} joined).
                   </p>
                 )}
               </div>
