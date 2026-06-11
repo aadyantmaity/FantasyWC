@@ -24,16 +24,13 @@ export function JoinLeagueForm() {
       <h2 className="mb-4 text-lg font-semibold">Join League</h2>
       <div className="space-y-3">
         <input
-          name="email"
-          type="email"
-          placeholder="Your email"
+          name="username"
+          placeholder="Username (unique)"
           required
-          className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm outline-none focus:border-wc-green"
-        />
-        <input
-          name="displayName"
-          placeholder="Display name"
-          required
+          minLength={3}
+          maxLength={20}
+          pattern="[a-zA-Z0-9_-]{3,20}"
+          autoComplete="username"
           className="w-full rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm outline-none focus:border-wc-green"
         />
         <input

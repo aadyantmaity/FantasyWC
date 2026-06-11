@@ -54,6 +54,23 @@ async function main() {
   }
 
   const sql = postgres(url, { prepare: false, ssl: "require", max: 1 });
+
+  console.log("Migrating users to username-based auth…");
+  await sql.unsafe(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT;
+    ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+    UPDATE users
+    SET username = lower(regexp_replace(split_part(email, '@', 1), '[^a-zA-Z0-9_-]', '', 'g'))
+    WHERE username IS NULL AND email IS NOT NULL;
+    UPDATE users
+    SET username = lower(regexp_replace(display_name, '[^a-zA-Z0-9_-]', '', 'g'))
+    WHERE username IS NULL OR username = '';
+    UPDATE users SET username = 'user_' || substr(id::text, 1, 8)
+    WHERE username IS NULL OR username = '';
+    UPDATE users SET display_name = username WHERE display_name IS NULL OR display_name = '';
+    CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_idx ON users (lower(username));
+  `);
+
   const schemaPath = resolve(__dirname, "../supabase/schema.sql");
   const schema = readFileSync(schemaPath, "utf8");
 

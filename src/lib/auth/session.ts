@@ -2,12 +2,23 @@ import { cookies } from "next/headers";
 import { getDb } from "@/lib/db/client";
 
 const COOKIE_NAME = "wc_user_id";
+const USERNAME_RE = /^[a-zA-Z0-9_-]{3,20}$/;
 
 export interface SessionUser {
   id: string;
-  email: string;
-  displayName: string;
+  username: string;
   timezone: string;
+}
+
+export function normalizeUsername(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function validateUsername(username: string): string | null {
+  if (!USERNAME_RE.test(username)) {
+    return "Username must be 3–20 characters (letters, numbers, _ or -)";
+  }
+  return null;
 }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
@@ -16,10 +27,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!userId) return null;
 
   const sql = getDb();
-  const rows = await sql<
-    { id: string; email: string; display_name: string; timezone: string }[]
-  >`
-    SELECT id, email, display_name, timezone
+  const rows = await sql<{ id: string; username: string; timezone: string }[]>`
+    SELECT id, username, timezone
     FROM users
     WHERE id = ${userId}::uuid
     LIMIT 1
@@ -30,26 +39,26 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
   return {
     id: row.id,
-    email: row.email,
-    displayName: row.display_name,
+    username: row.username,
     timezone: row.timezone,
   };
 }
 
 export async function getOrCreateUser(
-  email: string,
-  displayName: string,
+  rawUsername: string,
   timezone = "UTC"
 ): Promise<SessionUser> {
-  const sql = getDb();
-  const normalizedEmail = email.trim().toLowerCase();
+  const username = normalizeUsername(rawUsername);
+  const validationError = validateUsername(username);
+  if (validationError) {
+    throw new Error(validationError);
+  }
 
-  const existing = await sql<
-    { id: string; email: string; display_name: string; timezone: string }[]
-  >`
-    SELECT id, email, display_name, timezone
+  const sql = getDb();
+  const existing = await sql<{ id: string; username: string; timezone: string }[]>`
+    SELECT id, username, timezone
     FROM users
-    WHERE email = ${normalizedEmail}
+    WHERE lower(username) = ${username}
     LIMIT 1
   `;
 
@@ -58,28 +67,32 @@ export async function getOrCreateUser(
     await setSessionCookie(user.id);
     return {
       id: user.id,
-      email: user.email,
-      displayName: user.display_name,
+      username: user.username,
       timezone: user.timezone,
     };
   }
 
-  const inserted = await sql<
-    { id: string; email: string; display_name: string; timezone: string }[]
-  >`
-    INSERT INTO users (email, display_name, timezone)
-    VALUES (${normalizedEmail}, ${displayName.trim()}, ${timezone})
-    RETURNING id, email, display_name, timezone
-  `;
+  try {
+    const inserted = await sql<{ id: string; username: string; timezone: string }[]>`
+      INSERT INTO users (username, display_name, timezone)
+      VALUES (${username}, ${username}, ${timezone})
+      RETURNING id, username, timezone
+    `;
 
-  const user = inserted[0];
-  await setSessionCookie(user.id);
-  return {
-    id: user.id,
-    email: user.email,
-    displayName: user.display_name,
-    timezone: user.timezone,
-  };
+    const user = inserted[0];
+    await setSessionCookie(user.id);
+    return {
+      id: user.id,
+      username: user.username,
+      timezone: user.timezone,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "";
+    if (message.includes("unique") || message.includes("duplicate")) {
+      throw new Error("Username is already taken");
+    }
+    throw err;
+  }
 }
 
 async function setSessionCookie(userId: string) {

@@ -10,7 +10,7 @@ export default async function LeaguesPage() {
     <div className="mx-auto max-w-6xl px-4 py-10">
       <h1 className="mb-2 text-3xl font-bold">Your Leagues</h1>
       <p className="mb-8 text-zinc-400">
-        Create or join a private league (5–8 managers). Your email identifies you across sessions.
+        Create or join a private league (5–8 managers). Pick a unique username — no email needed.
       </p>
 
       <div className="mb-10 grid gap-6 lg:grid-cols-2">

@@ -98,7 +98,7 @@ export function DraftRoom({
 
       {!myMemberId && (
         <p className="mb-4 text-sm text-amber-400">
-          Join this league with your email to make picks.
+          Join this league with your username to make picks.
         </p>
       )}
 

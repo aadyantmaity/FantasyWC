@@ -36,15 +36,14 @@ export async function getLeague(id: string) {
 export async function createLeague(formData: FormData) {
   const name = String(formData.get("name") ?? "").trim();
   const teamName = String(formData.get("teamName") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim();
-  const displayName = String(formData.get("displayName") ?? teamName).trim();
+  const username = String(formData.get("username") ?? "").trim();
 
-  if (!name || !teamName || !email) {
-    return { error: "League name, team name, and email are required" };
+  if (!name || !teamName || !username) {
+    return { error: "League name, team name, and username are required" };
   }
 
   try {
-    const user = await getOrCreateUser(email, displayName);
+    const user = await getOrCreateUser(username);
     const league = await createLeagueRecord(name, user.id, teamName);
     revalidatePath("/leagues");
     return { success: true, leagueId: league.id };
@@ -56,18 +55,17 @@ export async function createLeague(formData: FormData) {
 export async function joinLeague(formData: FormData) {
   const inviteCode = String(formData.get("inviteCode") ?? "").trim().toLowerCase();
   const teamName = String(formData.get("teamName") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim();
-  const displayName = String(formData.get("displayName") ?? teamName).trim();
+  const username = String(formData.get("username") ?? "").trim();
 
-  if (!inviteCode || !teamName || !email) {
-    return { error: "Invite code, team name, and email are required" };
+  if (!inviteCode || !teamName || !username) {
+    return { error: "Invite code, team name, and username are required" };
   }
 
   try {
     const leagueId = await getLeagueByInviteCode(inviteCode);
     if (!leagueId) return { error: "Invalid invite code" };
 
-    const user = await getOrCreateUser(email, displayName);
+    const user = await getOrCreateUser(username);
     await joinLeagueRecord(leagueId, user.id, teamName);
     revalidatePath("/leagues");
     return { success: true, leagueId };
@@ -96,7 +94,7 @@ export async function submitDraftPick(
   kind: "player" | "team"
 ) {
   const user = await getSessionUser();
-  if (!user) return { error: "Sign in with your email first" };
+  if (!user) return { error: "Enter your username to make picks" };
 
   const member = await getMemberForUser(leagueId, user.id);
   if (!member) return { error: "You are not in this league" };
@@ -132,7 +130,7 @@ export async function submitLineup(
   gameweek = 1
 ) {
   const user = await getSessionUser();
-  if (!user) return { error: "Sign in with your email first" };
+  if (!user) return { error: "Enter your username to make picks" };
 
   const member = await getMemberForUser(leagueId, user.id);
   if (!member) return { error: "You are not in this league" };
