@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LivePollStatus } from "@/components/live-poll-status";
 
 export default async function MatchupPage({
   params,
@@ -32,7 +33,10 @@ export default async function MatchupPage({
       </div>
 
       <div className="mt-6 glass rounded-2xl p-4">
-        <h2 className="mb-3 font-semibold">Live Scores (60s refresh)</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="font-semibold">Live Scores (60s refresh)</h2>
+          <LivePollStatus />
+        </div>
         <div className="space-y-2 text-sm">
           {[
             { name: "Mbappé ©", pts: 14, event: "1G, 60+ min" },
