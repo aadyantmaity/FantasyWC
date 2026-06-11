@@ -234,7 +234,7 @@ export async function startLeagueDraft(leagueId: string) {
   }
   try {
     await startDraft(leagueId);
-    await processAbsentPickers(leagueId);
+    await processAbsentPickers(leagueId, 25);
     revalidatePath(`/leagues/${leagueId}/draft`);
     revalidatePath(`/leagues/${leagueId}`);
     return { success: true };

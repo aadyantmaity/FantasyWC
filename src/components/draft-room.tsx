@@ -93,6 +93,7 @@ export function DraftRoom({
   const [search, setSearch] = useState("");
   const [position, setPosition] = useState<(typeof POSITIONS)[number]>("ALL");
   const [pending, startTransition] = useTransition();
+  const [isPicking, setIsPicking] = useState(false);
 
   const isMyTurn = clock.memberId === myMemberId && draftStatus === "live";
   const presentIds = useMemo(() => new Set(presence.map((p) => p.memberId)), [presence]);
@@ -113,28 +114,67 @@ export function DraftRoom({
     if (data.available) setAvailable(data.available);
   }, [leagueId]);
 
-  const refreshState = useCallback(async () => {
-    const res = await fetch(`/api/leagues/${leagueId}/draft?scope=state`, {
-      cache: "no-store",
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    setPicks(data.picks);
-    setClock(data.clock);
-    setRosters(data.rosters);
-    if (data.clock.draftStatus) setDraftStatus(data.clock.draftStatus);
-    if (data.presence) setPresence(data.presence);
-    if (data.readiness) setReadiness(data.readiness);
+  const refreshState = useCallback(
+    async (opts?: { skipAbsent?: boolean }) => {
+      const absent = opts?.skipAbsent ? "0" : "1";
+      const res = await fetch(
+        `/api/leagues/${leagueId}/draft?scope=state&absent=${absent}`,
+        { cache: "no-store" }
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      setPicks(data.picks);
+      setClock(data.clock);
+      setRosters(data.rosters);
+      if (data.clock.draftStatus) setDraftStatus(data.clock.draftStatus);
+      if (data.presence) setPresence(data.presence);
+      if (data.readiness) setReadiness(data.readiness);
 
-    if (data.picks.length !== pickCountRef.current) {
-      pickCountRef.current = data.picks.length;
-      await refreshAvailable();
-    }
-  }, [leagueId, refreshAvailable]);
+      if (data.picks.length !== pickCountRef.current) {
+        pickCountRef.current = data.picks.length;
+        void refreshAvailable();
+      }
+    },
+    [leagueId, refreshAvailable]
+  );
+
+  const afterPickRefresh = useCallback(
+    (pick: DraftPickRow) => {
+      setPicks((prev) => {
+        if (prev.some((p) => p.pickNumber === pick.pickNumber)) return prev;
+        const next = [...prev, pick].sort((a, b) => a.pickNumber - b.pickNumber);
+        pickCountRef.current = next.length;
+        return next;
+      });
+      void refreshState({ skipAbsent: true });
+      void refreshAvailable();
+    },
+    [refreshState, refreshAvailable]
+  );
 
   const refresh = useCallback(async () => {
-    await Promise.all([refreshState(), refreshAvailable()]);
+    await refreshState();
+    await refreshAvailable();
   }, [refreshState, refreshAvailable]);
+
+  async function runPickAction(
+    action: () => Promise<{ error?: string; pick?: DraftPickRow }>
+  ) {
+    setError(null);
+    setIsPicking(true);
+    try {
+      const result = await action();
+      if (result.error) {
+        setError(result.error);
+      } else if (result.pick) {
+        afterPickRefresh(result.pick);
+      } else {
+        void refreshState({ skipAbsent: true });
+      }
+    } finally {
+      setIsPicking(false);
+    }
+  }
 
   useEffect(() => {
     const ms = draftStatus === "live" ? 800 : 2000;
@@ -201,12 +241,7 @@ export function DraftRoom({
   }, [sortedMembers, picks, clock.totalPicks]);
 
   function handlePick(asset: DraftableAsset) {
-    setError(null);
-    startTransition(async () => {
-      const result = await submitDraftPick(leagueId, asset.id, asset.kind);
-      if (result.error) setError(result.error);
-      else await refresh();
-    });
+    void runPickAction(() => submitDraftPick(leagueId, asset.id, asset.kind));
   }
 
   function commissionerAction(
@@ -255,32 +290,20 @@ export function DraftRoom({
               {isMyTurn && (
                 <button
                   type="button"
-                  disabled={pending}
-                  onClick={() => {
-                    setError(null);
-                    startTransition(async () => {
-                      const result = await submitAutopick(leagueId);
-                      if (result.error) setError(result.error);
-                      else await refresh();
-                    });
-                  }}
+                  disabled={isPicking}
+                  onClick={() => void runPickAction(() => submitAutopick(leagueId))}
                   className="rounded-lg border border-wc-green/50 bg-wc-green/10 px-3 py-1 text-xs font-bold text-wc-green disabled:opacity-50"
                 >
-                  Autopick
+                  {isPicking ? "Picking…" : "Autopick"}
                 </button>
               )}
               {isCommissioner && draftStatus === "live" && !isMyTurn && clock.memberId && (
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={isPicking}
                   onClick={() => {
                     if (!window.confirm(`Skip ${clock.teamName} and autopick for them?`)) return;
-                    setError(null);
-                    startTransition(async () => {
-                      const result = await skipOnClockPicker(leagueId);
-                      if (result.error) setError(result.error);
-                      else await refresh();
-                    });
+                    void runPickAction(() => skipOnClockPicker(leagueId));
                   }}
                   className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300 disabled:opacity-50"
                 >
@@ -465,7 +488,7 @@ export function DraftRoom({
                         <button
                           type="button"
                           onClick={() => handlePick(asset)}
-                          disabled={pending || !isMyTurn || draftStatus !== "live"}
+                          disabled={isPicking || !isMyTurn || draftStatus !== "live"}
                           className="rounded bg-[#c41230] px-3 py-1 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-30"
                         >
                           Draft
