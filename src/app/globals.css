@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-wc-green: #00a651;
+  --color-wc-gold: #ffd700;
+  --color-wc-dark: #0a0f0d;
+  --font-sans: var(--font-inter);
+}
+
+body {
+  background: linear-gradient(180deg, #0a0f0d 0%, #111827 100%);
+  min-height: 100vh;
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.score-positive {
+  color: #4ade80;
+}
+
+.score-negative {
+  color: #f87171;
+}
