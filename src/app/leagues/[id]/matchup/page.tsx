@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { fetchMatchup } from "@/app/actions/leagues";
 import { LivePollStatus } from "@/components/live-poll-status";
 
 export default async function MatchupPage({
@@ -7,29 +8,36 @@ export default async function MatchupPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  const matchup = await fetchMatchup(id, 1);
+
+  const diff = matchup.home.points - matchup.away.points;
+  const statusText =
+    diff === 0
+      ? "Tied"
+      : diff > 0
+        ? `${matchup.home.name} leads by ${diff} pts`
+        : `${matchup.away.name} leads by ${Math.abs(diff)} pts`;
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10">
       <Link href={`/leagues/${id}`} className="text-sm text-zinc-400 hover:text-white">
         ← Back to league
       </Link>
-      <h1 className="mt-2 mb-6 text-3xl font-bold">GW1 Matchup</h1>
+      <h1 className="mt-2 mb-6 text-3xl font-bold">GW{matchup.gameweek} Matchup</h1>
 
       <div className="glass rounded-2xl p-8">
         <div className="flex items-center justify-between">
-          <div className="text-center flex-1">
-            <p className="text-sm text-zinc-400">You</p>
-            <p className="text-4xl font-bold text-wc-green">87</p>
-            <p className="text-sm text-zinc-500">Team Alpha</p>
+          <div className="flex-1 text-center">
+            <p className="text-sm text-zinc-400">{matchup.home.name}</p>
+            <p className="text-4xl font-bold text-wc-green">{matchup.home.points}</p>
           </div>
           <div className="px-6 text-2xl font-bold text-zinc-600">vs</div>
-          <div className="text-center flex-1">
-            <p className="text-sm text-zinc-400">Opponent</p>
-            <p className="text-4xl font-bold">72</p>
-            <p className="text-sm text-zinc-500">Team Beta</p>
+          <div className="flex-1 text-center">
+            <p className="text-sm text-zinc-400">{matchup.away.name}</p>
+            <p className="text-4xl font-bold">{matchup.away.points}</p>
           </div>
         </div>
-        <p className="mt-6 text-center text-emerald-400 font-semibold">Winning by 15 pts</p>
+        <p className="mt-6 text-center font-semibold text-emerald-400">{statusText}</p>
       </div>
 
       <div className="mt-6 glass rounded-2xl p-4">
@@ -37,19 +45,9 @@ export default async function MatchupPage({
           <h2 className="font-semibold">Live Scores (60s refresh)</h2>
           <LivePollStatus />
         </div>
-        <div className="space-y-2 text-sm">
-          {[
-            { name: "Mbappé ©", pts: 14, event: "1G, 60+ min" },
-            { name: "🇧🇷 Brazil", pts: 8, event: "W, 58% poss" },
-            { name: "Rodri", pts: 5, event: "CS, 90 min" },
-          ].map((row) => (
-            <div key={row.name} className="flex justify-between rounded-lg bg-white/5 px-3 py-2">
-              <span>{row.name}</span>
-              <span className="text-zinc-400">{row.event}</span>
-              <span className="font-mono text-wc-green">+{row.pts}</span>
-            </div>
-          ))}
-        </div>
+        <p className="text-sm text-zinc-500">
+          Scores update from Supabase once matches are live and stats are ingested.
+        </p>
       </div>
     </div>
   );

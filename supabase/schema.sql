@@ -1,18 +1,17 @@
--- World Cup Fantasy schema
--- Run in Supabase SQL editor
+-- World Cup Fantasy schema (idempotent)
 
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
-CREATE TABLE users (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT UNIQUE NOT NULL,
   display_name TEXT NOT NULL,
   timezone TEXT NOT NULL DEFAULT 'UTC',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE nations (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS nations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   fifa_code TEXT UNIQUE NOT NULL,
   name TEXT NOT NULL,
   "group" TEXT,
@@ -21,8 +20,8 @@ CREATE TABLE nations (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE players (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS players (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   nation_id UUID NOT NULL REFERENCES nations(id),
   name TEXT NOT NULL,
   position TEXT NOT NULL CHECK (position IN ('GK', 'DEF', 'MID', 'FWD')),
@@ -30,8 +29,8 @@ CREATE TABLE players (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE leagues (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS leagues (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   invite_code TEXT UNIQUE NOT NULL DEFAULT encode(gen_random_bytes(6), 'hex'),
   scoring_mode TEXT NOT NULL DEFAULT 'h2h',
@@ -43,8 +42,8 @@ CREATE TABLE leagues (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE league_members (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS league_members (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   league_id UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES users(id),
   team_name TEXT NOT NULL,
@@ -58,8 +57,8 @@ CREATE TABLE league_members (
   UNIQUE (league_id, user_id)
 );
 
-CREATE TABLE matches (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS matches (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   gameweek INT NOT NULL CHECK (gameweek BETWEEN 1 AND 8),
   round TEXT NOT NULL,
   home_nation_id UUID NOT NULL REFERENCES nations(id),
@@ -72,8 +71,8 @@ CREATE TABLE matches (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE player_match_stats (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS player_match_stats (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   match_id UUID NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
   player_id UUID NOT NULL REFERENCES players(id),
   minutes INT NOT NULL DEFAULT 0,
@@ -92,8 +91,8 @@ CREATE TABLE player_match_stats (
   UNIQUE (match_id, player_id)
 );
 
-CREATE TABLE team_match_stats (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS team_match_stats (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   match_id UUID NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
   nation_id UUID NOT NULL REFERENCES nations(id),
   possession NUMERIC(5,2) NOT NULL DEFAULT 50,
@@ -108,8 +107,8 @@ CREATE TABLE team_match_stats (
   UNIQUE (match_id, nation_id)
 );
 
-CREATE TABLE draft_picks (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS draft_picks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   league_id UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
   pick_number INT NOT NULL,
   round INT NOT NULL,
@@ -121,8 +120,8 @@ CREATE TABLE draft_picks (
   UNIQUE (league_id, pick_number)
 );
 
-CREATE TABLE roster_slots (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS roster_slots (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   member_id UUID NOT NULL REFERENCES league_members(id) ON DELETE CASCADE,
   slot_kind TEXT NOT NULL CHECK (slot_kind IN ('player', 'team')),
   player_id UUID REFERENCES players(id),
@@ -131,8 +130,8 @@ CREATE TABLE roster_slots (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE lineups (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS lineups (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   member_id UUID NOT NULL REFERENCES league_members(id) ON DELETE CASCADE,
   gameweek INT NOT NULL CHECK (gameweek BETWEEN 1 AND 8),
   captain_id UUID REFERENCES players(id),
@@ -141,8 +140,8 @@ CREATE TABLE lineups (
   UNIQUE (member_id, gameweek)
 );
 
-CREATE TABLE lineup_slots (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS lineup_slots (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   lineup_id UUID NOT NULL REFERENCES lineups(id) ON DELETE CASCADE,
   slot_kind TEXT NOT NULL CHECK (slot_kind IN ('player', 'team')),
   player_id UUID REFERENCES players(id),
@@ -152,16 +151,16 @@ CREATE TABLE lineup_slots (
   locked_at TIMESTAMPTZ
 );
 
-CREATE TABLE gameweek_scores (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS gameweek_scores (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   member_id UUID NOT NULL REFERENCES league_members(id) ON DELETE CASCADE,
   gameweek INT NOT NULL CHECK (gameweek BETWEEN 1 AND 8),
   points INT NOT NULL DEFAULT 0,
   UNIQUE (member_id, gameweek)
 );
 
-CREATE TABLE matchups (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS matchups (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   league_id UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
   gameweek INT NOT NULL CHECK (gameweek BETWEEN 1 AND 8),
   home_member_id UUID NOT NULL REFERENCES league_members(id),
@@ -173,8 +172,8 @@ CREATE TABLE matchups (
   UNIQUE (league_id, gameweek, home_member_id)
 );
 
-CREATE TABLE transactions (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+CREATE TABLE IF NOT EXISTS transactions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   league_id UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
   type TEXT NOT NULL CHECK (type IN ('waiver', 'trade', 'drop')),
   payload JSONB NOT NULL DEFAULT '{}',
@@ -182,17 +181,10 @@ CREATE TABLE transactions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Indexes
-CREATE INDEX idx_matches_gameweek ON matches(gameweek);
-CREATE INDEX idx_matches_kickoff ON matches(kickoff_utc);
-CREATE INDEX idx_player_stats_match ON player_match_stats(match_id);
-CREATE INDEX idx_team_stats_match ON team_match_stats(match_id);
-CREATE INDEX idx_draft_picks_league ON draft_picks(league_id);
-CREATE INDEX idx_lineups_member_gw ON lineups(member_id, gameweek);
-CREATE INDEX idx_matchups_league_gw ON matchups(league_id, gameweek);
-
--- Enable Realtime for draft + scores
-ALTER PUBLICATION supabase_realtime ADD TABLE draft_picks;
-ALTER PUBLICATION supabase_realtime ADD TABLE gameweek_scores;
-ALTER PUBLICATION supabase_realtime ADD TABLE player_match_stats;
-ALTER PUBLICATION supabase_realtime ADD TABLE team_match_stats;
+CREATE INDEX IF NOT EXISTS idx_matches_gameweek ON matches(gameweek);
+CREATE INDEX IF NOT EXISTS idx_matches_kickoff ON matches(kickoff_utc);
+CREATE INDEX IF NOT EXISTS idx_player_stats_match ON player_match_stats(match_id);
+CREATE INDEX IF NOT EXISTS idx_team_stats_match ON team_match_stats(match_id);
+CREATE INDEX IF NOT EXISTS idx_draft_picks_league ON draft_picks(league_id);
+CREATE INDEX IF NOT EXISTS idx_lineups_member_gw ON lineups(member_id, gameweek);
+CREATE INDEX IF NOT EXISTS idx_matchups_league_gw ON matchups(league_id, gameweek);

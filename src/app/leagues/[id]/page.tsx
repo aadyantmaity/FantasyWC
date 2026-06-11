@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getLeagues } from "@/app/actions/leagues";
+import { getLeague } from "@/app/actions/leagues";
+import { getLeagueMembers } from "@/lib/db/queries/leagues";
 import { GAMEWEEKS, SQUAD_LIMITS } from "@/lib/types";
 
 export default async function LeagueDetailPage({
@@ -9,10 +10,11 @@ export default async function LeagueDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const leagues = await getLeagues();
-  const league = leagues.find((l) => l.id === id);
+  const league = await getLeague(id);
 
   if (!league) notFound();
+
+  const members = await getLeagueMembers(id);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -60,6 +62,16 @@ export default async function LeagueDetailPage({
               <p className="text-sm text-zinc-400">W-L-T record & points</p>
             </Link>
           </div>
+
+          <h3 className="mb-2 mt-6 text-sm font-semibold text-zinc-300">Managers</h3>
+          <ul className="space-y-1 text-sm text-zinc-400">
+            {members.map((m) => (
+              <li key={m.id}>
+                {m.teamName}
+                {m.draftSlot ? ` · slot ${m.draftSlot}` : ""}
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="glass rounded-2xl p-6">
