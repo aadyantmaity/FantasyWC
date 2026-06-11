@@ -6,6 +6,7 @@ import {
 } from "@/lib/db/queries/draft";
 import { getAllTeamRosters } from "@/lib/db/queries/draft-admin";
 import { getLeagueMembers } from "@/lib/db/queries/leagues";
+import { getDraftPresence, getDraftReadiness } from "@/lib/db/queries/draft-presence";
 
 export async function GET(
   _request: Request,
@@ -14,15 +15,18 @@ export async function GET(
   const { id } = await params;
 
   try {
-    const [picks, available, clock, members, rosters] = await Promise.all([
-      getDraftPicks(id),
-      getAvailableAssets(id),
-      getDraftClockState(id),
-      getLeagueMembers(id),
-      getAllTeamRosters(id),
-    ]);
+    const [picks, available, clock, members, rosters, presence, readiness] =
+      await Promise.all([
+        getDraftPicks(id),
+        getAvailableAssets(id),
+        getDraftClockState(id),
+        getLeagueMembers(id),
+        getAllTeamRosters(id),
+        getDraftPresence(id),
+        getDraftReadiness(id),
+      ]);
 
-    return NextResponse.json({ picks, available, clock, members, rosters });
+    return NextResponse.json({ picks, available, clock, members, rosters, presence, readiness });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load draft";
     return NextResponse.json({ error: message }, { status: 500 });

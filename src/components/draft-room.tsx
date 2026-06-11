@@ -4,8 +4,12 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import Link from "next/link";
 import {
   submitDraftPick,
+  submitAutopick,
+  skipOnClockPicker,
   startLeagueDraft,
   restartLeagueDraft,
+  heartbeatDraftPresence,
+  leaveDraftPresence,
 } from "@/app/actions/leagues";
 import { createClient } from "@/lib/supabase/browser";
 import type { DraftPickRow, DraftableAsset, DraftClockState } from "@/lib/db/queries/draft";
@@ -21,6 +25,24 @@ interface TeamRoster {
   teams: { name: string; nationCode: string }[];
 }
 
+interface DraftPresence {
+  memberId: string;
+  teamName: string;
+  lastSeenAt: string;
+}
+
+interface DraftReadiness {
+  minMembers: number;
+  memberCount: number;
+  minMembersMet: boolean;
+  canEnterDraftRoom: boolean;
+  canStartDraft: boolean;
+  allPresent: boolean;
+  presentCount: number;
+  totalCount: number;
+  missing: string[];
+}
+
 interface DraftRoomProps {
   leagueId: string;
   leagueName: string;
@@ -32,6 +54,8 @@ interface DraftRoomProps {
   myMemberId: string | null;
   isCommissioner: boolean;
   draftStatus: "pending" | "live" | "complete";
+  initialPresence: DraftPresence[];
+  initialReadiness: DraftReadiness;
 }
 
 const POSITIONS = ["ALL", "GK", "DEF", "MID", "FWD", "TEAM"] as const;
@@ -54,12 +78,16 @@ export function DraftRoom({
   myMemberId,
   isCommissioner,
   draftStatus: initialDraftStatus,
+  initialPresence,
+  initialReadiness,
 }: DraftRoomProps) {
   const [picks, setPicks] = useState(initialPicks);
   const [available, setAvailable] = useState(initialAvailable);
   const [clock, setClock] = useState(initialClock);
   const [rosters, setRosters] = useState(initialRosters);
   const [draftStatus, setDraftStatus] = useState(initialDraftStatus);
+  const [presence, setPresence] = useState(initialPresence);
+  const [readiness, setReadiness] = useState(initialReadiness);
   const [tab, setTab] = useState<Tab>("players");
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -67,6 +95,8 @@ export function DraftRoom({
   const [pending, startTransition] = useTransition();
 
   const isMyTurn = clock.memberId === myMemberId && draftStatus === "live";
+  const presentIds = useMemo(() => new Set(presence.map((p) => p.memberId)), [presence]);
+  const canStartDraft = readiness.canStartDraft && draftStatus === "pending";
   const sortedMembers = useMemo(
     () => [...members].sort((a, b) => (a.draftSlot ?? 99) - (b.draftSlot ?? 99)),
     [members]
@@ -81,12 +111,32 @@ export function DraftRoom({
     setClock(data.clock);
     setRosters(data.rosters);
     if (data.clock.draftStatus) setDraftStatus(data.clock.draftStatus);
+    if (data.presence) setPresence(data.presence);
+    if (data.readiness) setReadiness(data.readiness);
   }, [leagueId]);
 
   useEffect(() => {
     const id = setInterval(refresh, 2000);
     return () => clearInterval(id);
   }, [refresh]);
+
+  useEffect(() => {
+    if (!myMemberId) return;
+
+    const heartbeat = () => {
+      heartbeatDraftPresence(leagueId).then((result) => {
+        if (result.presence) setPresence(result.presence);
+        if (result.readiness) setReadiness(result.readiness);
+      });
+    };
+
+    heartbeat();
+    const id = setInterval(heartbeat, 5000);
+    return () => {
+      clearInterval(id);
+      leaveDraftPresence(leagueId);
+    };
+  }, [leagueId, myMemberId]);
 
   useEffect(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -182,11 +232,48 @@ export function DraftRoom({
               </p>
             </div>
 
-            {isMyTurn && (
-              <span className="rounded-full bg-wc-green px-3 py-1 text-xs font-bold text-black">
-                YOUR PICK
-              </span>
-            )}
+            <div className="flex items-center gap-2">
+              {isMyTurn && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    setError(null);
+                    startTransition(async () => {
+                      const result = await submitAutopick(leagueId);
+                      if (result.error) setError(result.error);
+                      else await refresh();
+                    });
+                  }}
+                  className="rounded-lg border border-wc-green/50 bg-wc-green/10 px-3 py-1 text-xs font-bold text-wc-green disabled:opacity-50"
+                >
+                  Autopick
+                </button>
+              )}
+              {isCommissioner && draftStatus === "live" && !isMyTurn && clock.memberId && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    if (!window.confirm(`Skip ${clock.teamName} and autopick for them?`)) return;
+                    setError(null);
+                    startTransition(async () => {
+                      const result = await skipOnClockPicker(leagueId);
+                      if (result.error) setError(result.error);
+                      else await refresh();
+                    });
+                  }}
+                  className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-1 text-xs font-bold text-amber-300 disabled:opacity-50"
+                >
+                  Skip pick
+                </button>
+              )}
+              {isMyTurn && (
+                <span className="rounded-full bg-wc-green px-3 py-1 text-xs font-bold text-black">
+                  YOUR PICK
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -252,22 +339,64 @@ export function DraftRoom({
         )}
 
         {draftStatus === "pending" && (
-          <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-6 text-center">
-            <p className="mb-2 text-lg font-semibold">Draft has not started</p>
-            <p className="mb-4 text-sm text-zinc-400">
+          <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-6">
+            <p className="mb-2 text-center text-lg font-semibold">Draft has not started</p>
+            <p className="mb-4 text-center text-sm text-zinc-400">
               {isCommissioner
-                ? "Start the draft when all managers have joined."
-                : "Waiting for the commissioner to start the draft…"}
+                ? "All managers must be in the draft room before you can start."
+                : "Waiting for all managers to join the room and for the commissioner to start…"}
             </p>
+
+            <div className="mb-4 rounded-lg border border-white/10 bg-black/20 p-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                In draft room ({readiness.presentCount}/{readiness.totalCount})
+              </p>
+              <ul className="grid gap-1 sm:grid-cols-2">
+                {sortedMembers.map((m) => {
+                  const inRoom = presentIds.has(m.id);
+                  return (
+                    <li
+                      key={m.id}
+                      className={`flex items-center gap-2 text-sm ${
+                        inRoom ? "text-emerald-400" : "text-zinc-500"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-2 w-2 rounded-full ${
+                          inRoom ? "bg-emerald-400" : "bg-zinc-600"
+                        }`}
+                      />
+                      {m.teamName}
+                      {!inRoom && <span className="text-xs text-zinc-600">(not in room)</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+              {readiness.missing.length > 0 && (
+                <p className="mt-2 text-xs text-amber-400/80">
+                  Waiting for: {readiness.missing.join(", ")}
+                </p>
+              )}
+            </div>
+
             {isCommissioner && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => commissionerAction(() => startLeagueDraft(leagueId))}
-                className="rounded-lg bg-[#c41230] px-6 py-2 font-semibold text-white disabled:opacity-50"
-              >
-                Start Draft
-              </button>
+              <div className="text-center">
+                <button
+                  type="button"
+                  disabled={pending || !canStartDraft}
+                  onClick={() => commissionerAction(() => startLeagueDraft(leagueId))}
+                  className="rounded-lg bg-[#c41230] px-6 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Start Draft
+                </button>
+                {!canStartDraft && (
+                  <p className="mt-2 text-xs text-zinc-500">
+                    {!readiness.minMembersMet
+                      ? `Need ${readiness.minMembers} managers (${readiness.memberCount} joined).`
+                      : "All managers must open the draft room first."}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}

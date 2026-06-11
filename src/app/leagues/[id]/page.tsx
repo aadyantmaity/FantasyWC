@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fetchLeagueHub } from "@/app/actions/leagues";
 import { CommissionerPanel } from "@/components/league-commissioner-panel";
-import { GAMEWEEKS, SQUAD_LIMITS } from "@/lib/types";
+import { GAMEWEEKS, MIN_LEAGUE_MEMBERS, SQUAD_LIMITS } from "@/lib/types";
 
 export default async function LeagueDetailPage({
   params,
@@ -15,6 +15,7 @@ export default async function LeagueDetailPage({
   if (!hub) notFound();
 
   const { league, members, isCommissioner } = hub;
+  const draftRoomOpen = league.memberCount >= MIN_LEAGUE_MEMBERS;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10">
@@ -45,13 +46,23 @@ export default async function LeagueDetailPage({
         <div className="glass rounded-2xl p-6 lg:col-span-2">
           <h2 className="mb-4 text-lg font-semibold">League Hub</h2>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Link
-              href={`/leagues/${id}/draft`}
-              className="rounded-xl border border-[#c41230]/40 bg-[#c41230]/5 p-4 transition hover:border-[#c41230] hover:bg-[#c41230]/10"
-            >
-              <p className="font-semibold">Draft Room</p>
-              <p className="text-sm text-zinc-400">Live snake draft · players & team units</p>
-            </Link>
+            {draftRoomOpen ? (
+              <Link
+                href={`/leagues/${id}/draft`}
+                className="rounded-xl border border-[#c41230]/40 bg-[#c41230]/5 p-4 transition hover:border-[#c41230] hover:bg-[#c41230]/10"
+              >
+                <p className="font-semibold">Draft Room</p>
+                <p className="text-sm text-zinc-400">Live snake draft · players & team units</p>
+              </Link>
+            ) : (
+              <div className="rounded-xl border border-white/10 bg-white/5 p-4 opacity-70">
+                <p className="font-semibold">Draft Room</p>
+                <p className="text-sm text-zinc-500">
+                  Opens when {MIN_LEAGUE_MEMBERS} managers join ({league.memberCount}/
+                  {MIN_LEAGUE_MEMBERS})
+                </p>
+              </div>
+            )}
             <Link
               href={`/leagues/${id}/lineup`}
               className="rounded-xl border border-white/10 p-4 transition hover:border-wc-green/40 hover:bg-white/5"
@@ -89,6 +100,8 @@ export default async function LeagueDetailPage({
             leagueId={id}
             draftStatus={league.draftStatus}
             isCommissioner={isCommissioner}
+            memberCount={league.memberCount}
+            minMembers={MIN_LEAGUE_MEMBERS}
           />
         </div>
 

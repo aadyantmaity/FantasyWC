@@ -31,6 +31,15 @@ async function main() {
       ALTER TABLE leagues ADD COLUMN pick_timer_seconds INT NOT NULL DEFAULT 90;
     EXCEPTION WHEN duplicate_column THEN NULL;
     END $$;
+    ALTER TABLE players ADD COLUMN IF NOT EXISTS position_rank INT;
+    ALTER TABLE nations ADD COLUMN IF NOT EXISTS draft_rank INT;
+    CREATE TABLE IF NOT EXISTS draft_presence (
+      league_id UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+      member_id UUID NOT NULL REFERENCES league_members(id) ON DELETE CASCADE,
+      last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (league_id, member_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_draft_presence_league ON draft_presence(league_id);
   `);
 
   const schemaPath = resolve(__dirname, "../supabase/schema.sql");

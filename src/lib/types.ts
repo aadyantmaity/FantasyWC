@@ -48,6 +48,9 @@ export const GAMEWEEKS: GameweekInfo[] = [
   { gameweek: 8, round: "Final + 3rd", dates: "Jul 18, 19", teams: 4 },
 ];
 
+export const MIN_LEAGUE_MEMBERS = 5;
+export const MAX_LEAGUE_MEMBERS = 8;
+
 export const SQUAD_LIMITS = {
   gk: 2,
   def: 6,

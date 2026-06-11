@@ -1,4 +1,7 @@
 import { getDb } from "@/lib/db/client";
+import { makeAutopick, getDraftClockState } from "@/lib/db/queries/draft";
+import { allMembersInDraftRoom } from "@/lib/db/queries/draft-presence";
+import { MIN_LEAGUE_MEMBERS } from "@/lib/types";
 
 export async function isLeagueCommissioner(
   leagueId: string,
@@ -17,7 +20,17 @@ export async function startDraft(leagueId: string): Promise<void> {
     SELECT COUNT(*)::text AS count FROM league_members WHERE league_id = ${leagueId}::uuid
   `;
   const count = Number(members[0]?.count ?? 0);
-  if (count < 2) throw new Error("Need at least 2 managers to start the draft");
+  if (count < MIN_LEAGUE_MEMBERS) {
+    throw new Error(`Need at least ${MIN_LEAGUE_MEMBERS} managers to start the draft`);
+  }
+
+  const presence = await allMembersInDraftRoom(leagueId);
+  if (!presence.allPresent) {
+    const missing = presence.missing.join(", ");
+    throw new Error(
+      `All managers must be in the draft room before starting. Missing: ${missing}`
+    );
+  }
 
   await sql`
     UPDATE leagues
@@ -127,4 +140,11 @@ export async function getAllTeamRosters(leagueId: string) {
   return [...byMember.values()].sort(
     (a, b) => (a.draftSlot ?? 99) - (b.draftSlot ?? 99)
   );
+}
+
+export async function skipCurrentPick(leagueId: string) {
+  const clock = await getDraftClockState(leagueId);
+  if (clock.draftStatus !== "live") throw new Error("Draft is not live");
+  if (!clock.memberId) throw new Error("No pick on the clock");
+  return makeAutopick(leagueId, clock.memberId);
 }

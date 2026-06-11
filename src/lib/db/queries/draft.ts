@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db/client";
+import { pickBestAvailable } from "@/lib/draft/autopick";
 import { snakeSlot, totalDraftPicks } from "@/lib/draft/snake";
 
 export interface DraftPickRow {
@@ -292,4 +293,13 @@ export async function getDraftClockState(leagueId: string): Promise<DraftClockSt
 export async function getOnClockMember(leagueId: string): Promise<string | null> {
   const state = await getDraftClockState(leagueId);
   return state.teamName;
+}
+
+export async function makeAutopick(
+  leagueId: string,
+  memberId: string
+): Promise<DraftPickRow> {
+  const choice = await pickBestAvailable(leagueId, memberId);
+  if (!choice) throw new Error("No draftable players remaining");
+  return makeDraftPick(leagueId, memberId, choice.id, choice.kind);
 }

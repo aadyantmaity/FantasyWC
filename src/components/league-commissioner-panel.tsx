@@ -2,22 +2,22 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import {
-  resetLeagueAction,
-  restartLeagueDraft,
-  startLeagueDraft,
-} from "@/app/actions/leagues";
+import { resetLeagueAction, restartLeagueDraft } from "@/app/actions/leagues";
 
 interface CommissionerPanelProps {
   leagueId: string;
   draftStatus: "pending" | "live" | "complete";
   isCommissioner: boolean;
+  memberCount: number;
+  minMembers: number;
 }
 
 export function CommissionerPanel({
   leagueId,
   draftStatus,
   isCommissioner,
+  memberCount,
+  minMembers,
 }: CommissionerPanelProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -43,16 +43,20 @@ export function CommissionerPanel({
   return (
     <div className="mt-6 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
       <h3 className="mb-2 text-sm font-semibold text-amber-300">Commissioner Controls</h3>
+      {draftStatus === "pending" && memberCount < minMembers && (
+        <p className="mb-2 text-xs text-zinc-500">
+          Draft opens at {minMembers} managers ({memberCount}/{minMembers}). Start the draft from
+          the draft room once everyone is present.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        {draftStatus === "pending" && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => run(() => startLeagueDraft(leagueId))}
-            className="rounded-lg bg-wc-green px-4 py-2 text-sm font-semibold text-black disabled:opacity-50"
+        {draftStatus === "pending" && memberCount >= minMembers && (
+          <a
+            href={`/leagues/${leagueId}/draft`}
+            className="rounded-lg bg-wc-green px-4 py-2 text-sm font-semibold text-black"
           >
-            Start Draft
-          </button>
+            Open Draft Room
+          </a>
         )}
         {(draftStatus === "live" || draftStatus === "complete") && (
           <button

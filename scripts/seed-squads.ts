@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { assignDraftRanks } from "../src/lib/ingestion/assign-ranks";
 import { seedWorldCupSquads } from "../src/lib/ingestion/seed-squads";
 
 async function main() {
@@ -15,6 +16,11 @@ async function main() {
   );
 
   const sql = postgres(url, { prepare: false, ssl: "require", max: 1 });
+
+  console.log("Assigning draft ranks…");
+  const ranks = await assignDraftRanks(sql);
+  console.log(`Ranked ${ranks.players} players and ${ranks.nations} nations.`);
+
   const breakdown = await sql<
     { fifa_code: string; name: string; count: string }[]
   >`

@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS nations (
   "group" TEXT,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'eliminated')),
   espn_team_id TEXT,
+  draft_rank INT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -27,6 +28,7 @@ CREATE TABLE IF NOT EXISTS players (
   name TEXT NOT NULL,
   position TEXT NOT NULL CHECK (position IN ('GK', 'DEF', 'MID', 'FWD')),
   espn_player_id TEXT,
+  position_rank INT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -190,6 +192,15 @@ CREATE TABLE IF NOT EXISTS transactions (
   status TEXT NOT NULL DEFAULT 'pending',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS draft_presence (
+  league_id UUID NOT NULL REFERENCES leagues(id) ON DELETE CASCADE,
+  member_id UUID NOT NULL REFERENCES league_members(id) ON DELETE CASCADE,
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (league_id, member_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_draft_presence_league ON draft_presence(league_id);
 
 CREATE INDEX IF NOT EXISTS idx_matches_gameweek ON matches(gameweek);
 CREATE INDEX IF NOT EXISTS idx_matches_kickoff ON matches(kickoff_utc);

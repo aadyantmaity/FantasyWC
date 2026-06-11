@@ -15,6 +15,7 @@ import {
   getDraftPicks,
   getAvailableAssets,
   makeDraftPick,
+  makeAutopick,
   getDraftClockState,
 } from "@/lib/db/queries/draft";
 import {
@@ -23,7 +24,15 @@ import {
   resetLeague,
   getAllTeamRosters,
   isLeagueCommissioner,
+  skipCurrentPick,
 } from "@/lib/db/queries/draft-admin";
+import {
+  upsertDraftPresence,
+  clearDraftPresence,
+  getDraftPresence,
+  getDraftReadiness,
+} from "@/lib/db/queries/draft-presence";
+import { MIN_LEAGUE_MEMBERS } from "@/lib/types";
 import { getRoster, saveLineup, getLineup } from "@/lib/db/queries/roster";
 import { generateH2HSchedule, leagueGameweeks } from "@/lib/schedule/h2h";
 import { getDb } from "@/lib/db/client";
@@ -82,16 +91,23 @@ export async function joinLeague(formData: FormData) {
 }
 
 export async function fetchDraftRoom(leagueId: string) {
-  const [picks, available, clock, members, rosters] = await Promise.all([
-    getDraftPicks(leagueId),
-    getAvailableAssets(leagueId),
-    getDraftClockState(leagueId),
-    getLeagueMembers(leagueId),
-    getAllTeamRosters(leagueId),
-  ]);
-
   const user = await getSessionUser();
   const myMember = user ? await getMemberForUser(leagueId, user.id) : null;
+  if (myMember) {
+    await upsertDraftPresence(leagueId, myMember.id);
+  }
+
+  const [picks, available, clock, members, rosters, presence, readiness] =
+    await Promise.all([
+      getDraftPicks(leagueId),
+      getAvailableAssets(leagueId),
+      getDraftClockState(leagueId),
+      getLeagueMembers(leagueId),
+      getAllTeamRosters(leagueId),
+      getDraftPresence(leagueId),
+      getDraftReadiness(leagueId),
+    ]);
+
   const league = await getLeagueById(leagueId);
   const isCommissioner =
     user && league?.commissionerId ? user.id === league.commissionerId : false;
@@ -102,11 +118,80 @@ export async function fetchDraftRoom(leagueId: string) {
     clock,
     members,
     rosters,
+    presence,
+    readiness,
     myMemberId: myMember?.id ?? null,
     isCommissioner,
     draftStatus: league?.draftStatus ?? "pending",
     leagueName: league?.name ?? "League",
+    minLeagueMembers: MIN_LEAGUE_MEMBERS,
   };
+}
+
+export async function heartbeatDraftPresence(leagueId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: "Sign in with your username" };
+
+  const member = await getMemberForUser(leagueId, user.id);
+  if (!member) return { error: "You are not in this league" };
+
+  await upsertDraftPresence(leagueId, member.id);
+  const [presence, readiness] = await Promise.all([
+    getDraftPresence(leagueId),
+    getDraftReadiness(leagueId),
+  ]);
+  return { success: true, presence, readiness };
+}
+
+export async function leaveDraftPresence(leagueId: string) {
+  const user = await getSessionUser();
+  if (!user) return { success: true };
+
+  const member = await getMemberForUser(leagueId, user.id);
+  if (member) await clearDraftPresence(leagueId, member.id);
+  return { success: true };
+}
+
+export async function submitAutopick(leagueId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: "Enter your username to make picks" };
+
+  const member = await getMemberForUser(leagueId, user.id);
+  if (!member) return { error: "You are not in this league" };
+
+  const league = await getLeagueById(leagueId);
+  if (league?.draftStatus !== "live") {
+    return { error: "Draft is not in progress" };
+  }
+
+  const clock = await getDraftClockState(leagueId);
+  if (clock.memberId !== member.id) {
+    return { error: "It is not your turn to pick" };
+  }
+
+  try {
+    const pick = await makeAutopick(leagueId, member.id);
+    revalidatePath(`/leagues/${leagueId}/draft`);
+    return { success: true, pick };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Autopick failed" };
+  }
+}
+
+export async function skipOnClockPicker(leagueId: string) {
+  const user = await getSessionUser();
+  if (!user) return { error: "Sign in with your username" };
+  if (!(await isLeagueCommissioner(leagueId, user.id))) {
+    return { error: "Only the commissioner can skip a pick" };
+  }
+
+  try {
+    const pick = await skipCurrentPick(leagueId);
+    revalidatePath(`/leagues/${leagueId}/draft`);
+    return { success: true, pick };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Skip failed" };
+  }
 }
 
 export async function submitDraftPick(
