@@ -26,7 +26,8 @@ Run the schema in `supabase/schema.sql` in your Supabase SQL editor.
 |---------|-------------|
 | `npm run dev` | Start dev server |
 | `npm run build` | Production build |
-| `npm test` | Run scoring engine tests |
+| `npm run db:migrate` | Apply schema |
+| `npm run db:seed-squads` | Load all 48 World Cup squads from ESPN |
 
 ## Architecture
 

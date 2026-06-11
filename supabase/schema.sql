@@ -30,6 +30,12 @@ CREATE TABLE IF NOT EXISTS players (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS players_espn_player_id_idx
+  ON players (espn_player_id) WHERE espn_player_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS nations_espn_team_id_idx
+  ON nations (espn_team_id) WHERE espn_team_id IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS leagues (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,

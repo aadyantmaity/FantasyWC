@@ -91,7 +91,7 @@ export async function getAvailableAssets(leagueId: string): Promise<DraftableAss
     FROM players p
     INNER JOIN nations n ON n.id = p.nation_id
     WHERE n.status = 'active'
-    ORDER BY p.name ASC
+    ORDER BY n.name ASC, p.position ASC, p.name ASC
   `;
 
   const nations = await sql<{ id: string; name: string; fifa_code: string }[]>`
