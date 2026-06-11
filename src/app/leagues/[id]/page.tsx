@@ -50,7 +50,7 @@ export default async function LeagueDetailPage({
               className="rounded-xl border border-[#c41230]/40 bg-[#c41230]/5 p-4 transition hover:border-[#c41230] hover:bg-[#c41230]/10"
             >
               <p className="font-semibold">Draft Room</p>
-              <p className="text-sm text-zinc-400">Live snake draft · 90s pick timer</p>
+              <p className="text-sm text-zinc-400">Live snake draft · players & team units</p>
             </Link>
             <Link
               href={`/leagues/${id}/lineup`}

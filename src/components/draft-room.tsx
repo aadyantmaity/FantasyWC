@@ -43,28 +43,6 @@ const POS_COLORS: Record<string, string> = {
   TEAM: "bg-purple-500/20 text-purple-300",
 };
 
-function useCountdown(deadlineAt: string | null, draftStatus: string) {
-  const [secondsLeft, setSecondsLeft] = useState(0);
-
-  useEffect(() => {
-    if (draftStatus !== "live" || !deadlineAt) {
-      setSecondsLeft(0);
-      return;
-    }
-
-    function tick() {
-      const diff = Math.max(0, Math.floor((new Date(deadlineAt!).getTime() - Date.now()) / 1000));
-      setSecondsLeft(diff);
-    }
-
-    tick();
-    const id = setInterval(tick, 250);
-    return () => clearInterval(id);
-  }, [deadlineAt, draftStatus]);
-
-  return secondsLeft;
-}
-
 export function DraftRoom({
   leagueId,
   leagueName,
@@ -88,7 +66,6 @@ export function DraftRoom({
   const [position, setPosition] = useState<(typeof POSITIONS)[number]>("ALL");
   const [pending, startTransition] = useTransition();
 
-  const secondsLeft = useCountdown(clock.deadlineAt, draftStatus);
   const isMyTurn = clock.memberId === myMemberId && draftStatus === "live";
   const sortedMembers = useMemo(
     () => [...members].sort((a, b) => (a.draftSlot ?? 99) - (b.draftSlot ?? 99)),
@@ -110,12 +87,6 @@ export function DraftRoom({
     const id = setInterval(refresh, 2000);
     return () => clearInterval(id);
   }, [refresh]);
-
-  useEffect(() => {
-    if (secondsLeft === 0 && draftStatus === "live" && clock.deadlineAt) {
-      refresh();
-    }
-  }, [secondsLeft, draftStatus, clock.deadlineAt, refresh]);
 
   useEffect(() => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -182,8 +153,6 @@ export function DraftRoom({
     });
   }
 
-  const timerUrgent = secondsLeft <= 10 && draftStatus === "live";
-
   return (
     <div className="min-h-screen bg-[#0a0a0a]">
       {/* ESPN-style header */}
@@ -212,19 +181,6 @@ export function DraftRoom({
                     : `On the clock: ${clock.teamName ?? "—"}`}
               </p>
             </div>
-
-            {draftStatus === "live" && (
-              <div
-                className={`flex h-16 w-16 flex-col items-center justify-center rounded-full border-4 ${
-                  timerUrgent ? "border-red-500 bg-red-500/20 animate-pulse" : "border-[#c41230] bg-[#c41230]/10"
-                }`}
-              >
-                <span className={`text-2xl font-bold tabular-nums ${timerUrgent ? "text-red-400" : "text-white"}`}>
-                  {secondsLeft}
-                </span>
-                <span className="text-[10px] text-zinc-400">sec</span>
-              </div>
-            )}
 
             {isMyTurn && (
               <span className="rounded-full bg-wc-green px-3 py-1 text-xs font-bold text-black">
@@ -300,7 +256,7 @@ export function DraftRoom({
             <p className="mb-2 text-lg font-semibold">Draft has not started</p>
             <p className="mb-4 text-sm text-zinc-400">
               {isCommissioner
-                ? "Start the draft when all managers have joined. Each pick gets a 90-second timer."
+                ? "Start the draft when all managers have joined."
                 : "Waiting for the commissioner to start the draft…"}
             </p>
             {isCommissioner && (

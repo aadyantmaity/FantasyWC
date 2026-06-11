@@ -129,19 +129,6 @@ function snakePickOrder(memberCount: number, pickNumber: number): number {
   return snakeSlot(memberCount, pickNumber);
 }
 
-async function advancePickTimer(leagueId: string) {
-  const sql = getDb();
-  const league = await sql<{ pick_timer_seconds: number | null }[]>`
-    SELECT pick_timer_seconds FROM leagues WHERE id = ${leagueId}::uuid LIMIT 1
-  `;
-  const timer = league[0]?.pick_timer_seconds ?? 90;
-  await sql`
-    UPDATE leagues
-    SET pick_deadline_at = NOW() + (${timer}::int * INTERVAL '1 second')
-    WHERE id = ${leagueId}::uuid
-  `;
-}
-
 export async function makeDraftPick(
   leagueId: string,
   memberId: string,
@@ -224,11 +211,9 @@ export async function makeDraftPick(
   const totalPicks = totalDraftPicks(memberCount);
   if (pickNumber >= totalPicks) {
     await sql`
-      UPDATE leagues SET draft_status = 'complete', draft_at = NOW(), pick_deadline_at = NULL
+      UPDATE leagues SET draft_status = 'complete', draft_at = NOW()
       WHERE id = ${leagueId}::uuid
     `;
-  } else {
-    await advancePickTimer(leagueId);
   }
 
   const memberRows = await sql<{ team_name: string }[]>`
@@ -267,22 +252,13 @@ export interface DraftClockState {
   pickNumber: number;
   round: number;
   totalPicks: number;
-  deadlineAt: string | null;
-  timerSeconds: number;
   draftStatus: "pending" | "live" | "complete";
 }
 
 export async function getDraftClockState(leagueId: string): Promise<DraftClockState> {
   const sql = getDb();
-  const league = await sql<
-    {
-      draft_status: "pending" | "live" | "complete";
-      pick_deadline_at: Date | null;
-      pick_timer_seconds: number | null;
-    }[]
-  >`
-    SELECT draft_status, pick_deadline_at, pick_timer_seconds
-    FROM leagues WHERE id = ${leagueId}::uuid LIMIT 1
+  const league = await sql<{ draft_status: "pending" | "live" | "complete" }[]>`
+    SELECT draft_status FROM leagues WHERE id = ${leagueId}::uuid LIMIT 1
   `;
 
   const members = await sql<{ id: string; draft_slot: number | null; team_name: string }[]>`
@@ -309,8 +285,6 @@ export async function getDraftClockState(leagueId: string): Promise<DraftClockSt
     pickNumber: Math.min(pickNumber, totalPicks),
     round: memberCount > 0 ? Math.ceil(pickNumber / memberCount) : 1,
     totalPicks,
-    deadlineAt: l?.pick_deadline_at?.toISOString() ?? null,
-    timerSeconds: l?.pick_timer_seconds ?? 90,
     draftStatus: l?.draft_status ?? "pending",
   };
 }

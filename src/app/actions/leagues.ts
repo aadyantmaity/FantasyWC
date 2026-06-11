@@ -22,7 +22,6 @@ import {
   restartDraft,
   resetLeague,
   getAllTeamRosters,
-  autopickIfExpired,
   isLeagueCommissioner,
 } from "@/lib/db/queries/draft-admin";
 import { getRoster, saveLineup, getLineup } from "@/lib/db/queries/roster";
@@ -83,8 +82,6 @@ export async function joinLeague(formData: FormData) {
 }
 
 export async function fetchDraftRoom(leagueId: string) {
-  await autopickIfExpired(leagueId);
-
   const [picks, available, clock, members, rosters] = await Promise.all([
     getDraftPicks(leagueId),
     getAvailableAssets(leagueId),

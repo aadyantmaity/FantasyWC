@@ -46,7 +46,7 @@ export default function HomePage() {
               href="/leagues"
               className="rounded-xl bg-wc-green px-6 py-3 font-semibold text-black transition hover:bg-emerald-400"
             >
-              Create a League
+              Leagues
             </Link>
             <Link
               href="/rules"
