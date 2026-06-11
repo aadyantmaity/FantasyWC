@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import {
   submitDraftPick,
@@ -102,36 +102,55 @@ export function DraftRoom({
     [members]
   );
 
-  const refresh = useCallback(async () => {
-    const res = await fetch(`/api/leagues/${leagueId}/draft`);
+  const pickCountRef = useRef(initialPicks.length);
+
+  const refreshAvailable = useCallback(async () => {
+    const res = await fetch(`/api/leagues/${leagueId}/draft?scope=available`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.available) setAvailable(data.available);
+  }, [leagueId]);
+
+  const refreshState = useCallback(async () => {
+    const res = await fetch(`/api/leagues/${leagueId}/draft?scope=state`, {
+      cache: "no-store",
+    });
     if (!res.ok) return;
     const data = await res.json();
     setPicks(data.picks);
-    setAvailable(data.available);
     setClock(data.clock);
     setRosters(data.rosters);
     if (data.clock.draftStatus) setDraftStatus(data.clock.draftStatus);
     if (data.presence) setPresence(data.presence);
     if (data.readiness) setReadiness(data.readiness);
-  }, [leagueId]);
+
+    if (data.picks.length !== pickCountRef.current) {
+      pickCountRef.current = data.picks.length;
+      await refreshAvailable();
+    }
+  }, [leagueId, refreshAvailable]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([refreshState(), refreshAvailable()]);
+  }, [refreshState, refreshAvailable]);
 
   useEffect(() => {
-    const id = setInterval(refresh, 2000);
+    const ms = draftStatus === "live" ? 800 : 2000;
+    const id = setInterval(refreshState, ms);
     return () => clearInterval(id);
-  }, [refresh]);
+  }, [refreshState, draftStatus]);
 
   useEffect(() => {
     if (!myMemberId) return;
 
     const heartbeat = () => {
-      heartbeatDraftPresence(leagueId).then((result) => {
-        if (result.presence) setPresence(result.presence);
-        if (result.readiness) setReadiness(result.readiness);
-      });
+      heartbeatDraftPresence(leagueId).then(() => refreshState());
     };
 
     heartbeat();
-    const id = setInterval(heartbeat, 5000);
+    const id = setInterval(heartbeat, 10000);
     return () => {
       clearInterval(id);
       leaveDraftPresence(leagueId);

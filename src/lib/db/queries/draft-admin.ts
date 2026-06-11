@@ -144,14 +144,12 @@ export async function skipCurrentPick(leagueId: string) {
 /** Autopick for any manager on the clock who is not in the draft room. */
 export async function processAbsentPickers(leagueId: string): Promise<number> {
   let picksMade = 0;
+  const present = await getDraftPresence(leagueId);
+  const presentIds = new Set(present.map((p) => p.memberId));
 
   for (let i = 0; i < 25; i++) {
     const clock = await getDraftClockState(leagueId);
     if (clock.draftStatus !== "live" || !clock.memberId) break;
-
-    const presentIds = new Set(
-      (await getDraftPresence(leagueId)).map((p) => p.memberId)
-    );
     if (presentIds.has(clock.memberId)) break;
 
     try {

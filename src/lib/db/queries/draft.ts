@@ -84,7 +84,6 @@ export async function getDraftedAssetIds(leagueId: string) {
 
 export async function getAvailableAssets(leagueId: string): Promise<DraftableAsset[]> {
   const sql = getDb();
-  const drafted = await getDraftedAssetIds(leagueId);
 
   const players = await sql<
     { id: string; name: string; position: string; fifa_code: string }[]
@@ -93,35 +92,39 @@ export async function getAvailableAssets(leagueId: string): Promise<DraftableAss
     FROM players p
     INNER JOIN nations n ON n.id = p.nation_id
     WHERE n.status = 'active'
+      AND NOT EXISTS (
+        SELECT 1 FROM draft_picks dp
+        WHERE dp.league_id = ${leagueId}::uuid AND dp.player_id = p.id
+      )
     ORDER BY n.name ASC, p.position ASC, p.name ASC
   `;
 
   const nations = await sql<{ id: string; name: string; fifa_code: string }[]>`
-    SELECT id, name, fifa_code
-    FROM nations
-    WHERE status = 'active'
-    ORDER BY name ASC
+    SELECT n.id, n.name, n.fifa_code
+    FROM nations n
+    WHERE n.status = 'active'
+      AND NOT EXISTS (
+        SELECT 1 FROM draft_picks dp
+        WHERE dp.league_id = ${leagueId}::uuid AND dp.nation_id = n.id
+      )
+    ORDER BY n.name ASC
   `;
 
-  const playerAssets: DraftableAsset[] = players
-    .filter((p) => !drafted.playerIds.includes(p.id))
-    .map((p) => ({
-      id: p.id,
-      kind: "player",
-      name: p.name,
-      position: p.position,
-      nationCode: p.fifa_code,
-    }));
+  const playerAssets: DraftableAsset[] = players.map((p) => ({
+    id: p.id,
+    kind: "player",
+    name: p.name,
+    position: p.position,
+    nationCode: p.fifa_code,
+  }));
 
-  const teamAssets: DraftableAsset[] = nations
-    .filter((n) => !drafted.nationIds.includes(n.id))
-    .map((n) => ({
-      id: n.id,
-      kind: "team",
-      name: n.name,
-      position: "TEAM",
-      nationCode: n.fifa_code,
-    }));
+  const teamAssets: DraftableAsset[] = nations.map((n) => ({
+    id: n.id,
+    kind: "team",
+    name: n.name,
+    position: "TEAM",
+    nationCode: n.fifa_code,
+  }));
 
   return [...playerAssets, ...teamAssets];
 }
